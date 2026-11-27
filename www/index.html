@@ -1,1 +1,1553 @@
+<!DOCTYPE html>
+<html lang="fr" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>J.A.R.V.I.S. HUD // Galaxy Z Flip 6 &amp; Moteur Gemini</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    :root {
+      --hud-bg: #040914;
+      --hud-panel: #081529;
+      --hud-accent: #00e5ff;
+      --hud-secondary: #0284c7;
+      --hud-border: rgba(0, 229, 255, 0.26);
+      --hud-glow: rgba(0, 229, 255, 0.22);
+      --hud-grid: rgba(0, 229, 255, 0.045);
+    }
 
+    body[data-theme="stealth"] {
+      --hud-bg: #120607;
+      --hud-panel: #200b0c;
+      --hud-accent: #fbbf24;
+      --hud-secondary: #ef4444;
+      --hud-border: rgba(251, 191, 36, 0.28);
+      --hud-glow: rgba(239, 68, 68, 0.22);
+      --hud-grid: rgba(251, 191, 36, 0.045);
+    }
+
+    body[data-theme="emerald"] {
+      --hud-bg: #03120e;
+      --hud-panel: #07221c;
+      --hud-accent: #10f9b8;
+      --hud-secondary: #059669;
+      --hud-border: rgba(16, 249, 184, 0.26);
+      --hud-glow: rgba(16, 249, 184, 0.2);
+      --hud-grid: rgba(16, 249, 184, 0.045);
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: var(--hud-bg);
+      color: #eef8ff;
+      overflow-x: hidden;
+      transition: background-color 0.35s ease, color 0.25s ease;
+      background-image:
+        radial-gradient(circle at 50% 18%, var(--hud-glow) 0%, rgba(4, 9, 20, 0.96) 68%),
+        linear-gradient(to right, var(--hud-grid) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--hud-grid) 1px, transparent 1px);
+      background-size: 100% 100%, 36px 36px, 36px 36px;
+    }
+
+    .hud-card {
+      background: color-mix(in srgb, var(--hud-panel) 84%, transparent);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--hud-border);
+      box-shadow: inset 0 0 20px rgba(255, 255, 255, 0.02), 0 10px 28px rgba(0, 0, 0, 0.5);
+      transition: border-color 0.3s ease, background-color 0.3s ease;
+    }
+
+    .hud-accent-text {
+      color: var(--hud-accent);
+    }
+
+    .hud-accent-border {
+      border-color: var(--hud-border);
+    }
+
+    .hud-accent-pill {
+      background-color: color-mix(in srgb, var(--hud-accent) 16%, transparent);
+      border: 1px solid var(--hud-border);
+    }
+
+    .hud-scroll::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+    }
+
+    .hud-scroll::-webkit-scrollbar-track {
+      background: rgba(2, 8, 20, 0.6);
+      border-radius: 9999px;
+    }
+
+    .hud-scroll::-webkit-scrollbar-thumb {
+      background: color-mix(in srgb, var(--hud-accent) 38%, transparent);
+      border-radius: 9999px;
+    }
+
+    @keyframes spinCW {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+
+    @keyframes spinCCW {
+      from { transform: rotate(360deg); }
+      to { transform: rotate(0deg); }
+    }
+
+    @keyframes coreIdle {
+      0%, 100% {
+        transform: scale(0.96);
+        filter: drop-shadow(0 0 10px var(--hud-glow));
+      }
+      50% {
+        transform: scale(1.04);
+        filter: drop-shadow(0 0 22px var(--hud-accent));
+      }
+    }
+
+    @keyframes coreActive {
+      0%, 100% {
+        transform: scale(0.94);
+        filter: drop-shadow(0 0 16px var(--hud-accent));
+      }
+      50% {
+        transform: scale(1.1);
+        filter: drop-shadow(0 0 34px var(--hud-accent));
+      }
+    }
+
+    @keyframes eqPulse {
+      0%, 100% { transform: scaleY(0.3); }
+      50% { transform: scaleY(1); }
+    }
+
+    .ring-cw {
+      transform-origin: 150px 150px;
+      animation: spinCW 20s linear infinite;
+    }
+
+    .ring-ccw {
+      transform-origin: 150px 150px;
+      animation: spinCCW 14s linear infinite;
+    }
+
+    .core-idle {
+      transform-origin: 150px 150px;
+      animation: coreIdle 3.2s ease-in-out infinite;
+    }
+
+    .core-active {
+      transform-origin: 150px 150px;
+      animation: coreActive 0.8s ease-in-out infinite;
+    }
+
+    .mode-listening .ring-cw { animation-duration: 6.5s; }
+    .mode-listening .ring-ccw { animation-duration: 4s; }
+    .mode-thinking .ring-cw { animation-duration: 3s; }
+    .mode-thinking .ring-ccw { animation-duration: 2s; }
+    .mode-speaking .ring-cw { animation-duration: 5.5s; }
+    .mode-speaking .ring-ccw { animation-duration: 3.5s; }
+
+    .eq-bar {
+      transform-origin: bottom;
+      animation: eqPulse 0.8s ease-in-out infinite;
+    }
+
+    /* Mode Compact / Cover Écran Galaxy Z Flip 6 */
+    body.compact-cover main {
+      max-width: 412px;
+      grid-template-columns: minmax(0, 1fr) !important;
+      gap: 0.75rem;
+      padding: 0.75rem;
+    }
+
+    body.compact-cover .cover-hide {
+      display: none !important;
+    }
+
+    body.compact-cover .reactor-box {
+      padding: 0.75rem;
+    }
+
+    body.compact-cover .reactor-svg-wrap {
+      width: 7.25rem;
+      height: 7.25rem;
+    }
+
+    body.compact-cover .console-box {
+      height: 22rem;
+    }
+  </style>
+</head>
+<body data-theme="cyan" class="min-h-screen flex flex-col selection:bg-cyan-400/25 selection:text-white">
+  <!-- Barre supérieure tactique -->
+  <header class="sticky top-0 z-30 border-b hud-accent-border bg-slate-950/85 backdrop-blur-md px-3 sm:px-6 py-2.5">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl hud-accent-pill flex items-center justify-center shrink-0">
+          <svg class="w-5 h-5 hud-accent-text" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
+            <circle cx="12" cy="12" r="8" />
+            <circle cx="12" cy="12" r="3" />
+            <path d="M12 2v2M12 20v2M2 12h2M20 12h2" />
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="font-mono text-sm sm:text-base font-bold tracking-wider hud-accent-text">J.A.R.V.I.S. HUD</span>
+            <span id="engine-badge" class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-200 border border-amber-400/40">
+              STUDIO LOCAL
+            </span>
+          </div>
+          <p class="text-[11px] text-slate-300/70 truncate cover-hide">
+            Interface Galaxy Z Flip 6 • Moteur intelligent Gemini
+          </p>
+        </div>
+      </div>
+
+      <!-- Contrôles rapides -->
+      <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+        <div class="hud-card rounded-xl px-2.5 py-1 text-right font-mono cover-hide">
+          <div id="clock-display" class="text-xs font-semibold hud-accent-text">--:--:--</div>
+          <div id="date-display" class="text-[10px] text-slate-400">-- ---</div>
+        </div>
+
+        <button
+          id="compact-btn"
+          type="button"
+          class="p-2.5 sm:px-3 sm:py-2 rounded-xl text-xs font-mono font-medium hud-accent-pill text-white hover:brightness-125 transition cursor-pointer"
+          title="Basculer en mode Cover Z Flip / Écran complet"
+        >
+          <span id="compact-btn-label">COVER Z FLIP</span>
+        </button>
+
+        <button
+          id="voice-out-btn"
+          type="button"
+          class="p-2.5 sm:px-3 sm:py-2 rounded-xl text-xs font-mono font-medium hud-accent-pill text-white hover:brightness-125 transition cursor-pointer"
+          title="Activer ou couper la synthèse vocale fr-FR"
+        >
+          <span id="voice-out-label">VOIX : ON</span>
+        </button>
+
+        <button
+          id="purge-log-btn"
+          type="button"
+          class="p-2.5 sm:px-3 sm:py-2 rounded-xl text-xs font-mono font-medium border border-slate-600/50 bg-slate-900/75 text-slate-200 hover:border-amber-400/50 hover:text-amber-200 transition cursor-pointer"
+          title="Effacer le journal de conversation"
+        >
+          EFFACER
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Grille principale responsive -->
+  <main class="flex-1 max-w-7xl w-full mx-auto p-3 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-start">
+
+    <!-- Colonne gauche : Réacteur Arc, Télémétrie & Protocoles rapides -->
+    <section class="lg:col-span-4 space-y-4">
+      <!-- Noyau Réacteur Arc -->
+      <div id="reactor-card" class="reactor-box hud-card rounded-3xl p-4 sm:p-5 flex flex-col items-center relative overflow-hidden mode-idle">
+        <div class="w-48 h-48 rounded-full blur-3xl absolute pointer-events-none" style="background: var(--hud-glow);"></div>
+
+        <div class="w-full flex items-center justify-between text-[11px] font-mono hud-accent-text/90 mb-1 z-10">
+          <span>NOYAU // Z-FLIP-6</span>
+          <span id="state-pill" class="px-2.5 py-0.5 rounded-full hud-accent-pill text-white font-semibold">
+            VEILLE
+          </span>
+        </div>
+
+        <div class="reactor-svg-wrap relative w-44 h-44 sm:w-52 sm:h-52 flex items-center justify-center my-1 z-10">
+          <svg viewBox="0 0 300 300" class="w-full h-full overflow-visible">
+            <defs>
+              <radialGradient id="jarvisCoreGrad" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#ffffff" stop-opacity="0.95" />
+                <stop offset="42%" stop-color="var(--hud-accent)" stop-opacity="0.85" />
+                <stop offset="80%" stop-color="var(--hud-secondary)" stop-opacity="0.3" />
+                <stop offset="100%" stop-color="var(--hud-secondary)" stop-opacity="0" />
+              </radialGradient>
+            </defs>
+
+            <circle cx="150" cy="150" r="134" fill="none" stroke="var(--hud-border)" stroke-width="1.5" stroke-dasharray="10 8" />
+            <g class="ring-cw">
+              <path d="M 150 22 A 128 128 0 0 1 268 112" fill="none" stroke="var(--hud-accent)" stroke-width="3" stroke-linecap="round" />
+              <path d="M 256 214 A 128 128 0 0 1 150 278" fill="none" stroke="var(--hud-secondary)" stroke-width="3" stroke-linecap="round" />
+              <path d="M 44 214 A 128 128 0 0 1 32 112" fill="none" stroke="var(--hud-accent)" stroke-width="3" stroke-linecap="round" />
+            </g>
+
+            <g class="ring-ccw">
+              <circle cx="150" cy="150" r="96" fill="none" stroke="var(--hud-border)" stroke-width="1.5" stroke-dasharray="4 10" />
+              <path d="M 150 54 A 96 96 0 0 1 234 102" fill="none" stroke="var(--hud-accent)" stroke-width="2.5" stroke-linecap="round" />
+              <path d="M 150 246 A 96 96 0 0 1 66 198" fill="none" stroke="var(--hud-secondary)" stroke-width="2.5" stroke-linecap="round" />
+            </g>
+
+            <circle cx="150" cy="150" r="70" fill="rgba(2, 10, 24, 0.88)" stroke="var(--hud-border)" stroke-width="2" />
+            <g id="reactor-core-group" class="core-idle">
+              <circle cx="150" cy="150" r="46" fill="url(#jarvisCoreGrad)" />
+              <circle cx="150" cy="150" r="26" fill="rgba(255, 255, 255, 0.14)" stroke="#ffffff" stroke-width="1.6" />
+              <circle cx="150" cy="150" r="12" fill="#ffffff" />
+            </g>
+          </svg>
+        </div>
+
+        <div class="h-5 flex items-center justify-center gap-1.5 my-1 z-10" aria-hidden="true">
+          <span class="eq-bar w-1 h-4 rounded-full" style="background: var(--hud-accent); animation-delay: 0s;"></span>
+          <span class="eq-bar w-1 h-5 rounded-full" style="background: var(--hud-accent); animation-delay: 0.1s;"></span>
+          <span class="eq-bar w-1 h-3 rounded-full" style="background: var(--hud-secondary); animation-delay: 0.2s;"></span>
+          <span class="eq-bar w-1 h-5 rounded-full" style="background: var(--hud-accent); animation-delay: 0.15s;"></span>
+          <span class="eq-bar w-1 h-4 rounded-full" style="background: var(--hud-accent); animation-delay: 0.05s;"></span>
+        </div>
+
+        <p id="reactor-caption" class="text-xs font-mono text-slate-200/85 text-center z-10">
+          J.A.R.V.I.S. prêt. Mode Studio Local actif sans clé API.
+        </p>
+
+        <button
+          id="mic-btn"
+          type="button"
+          class="mt-3 w-full py-3 px-4 rounded-xl font-mono text-xs font-semibold tracking-wide hud-accent-pill text-white hover:brightness-125 transition cursor-pointer flex items-center justify-center gap-2 z-10"
+        >
+          <svg class="w-4 h-4 hud-accent-text" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
+            <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+            <line x1="12" y1="19" x2="12" y2="23" />
+          </svg>
+          <span id="mic-btn-label">MICROPHONE FR-FR</span>
+        </button>
+        <div id="mic-hint" class="text-[10px] font-mono text-slate-400 text-center mt-1.5 z-10">
+          Reconnaissance vocale fr-FR (Web Speech API)
+        </div>
+      </div>
+
+      <!-- Télémétrie Système & Écran -->
+      <div class="hud-card rounded-2xl p-4 space-y-2.5 cover-hide">
+        <div class="flex items-center justify-between border-b border-white/10 pb-2">
+          <h2 class="font-mono text-xs font-bold uppercase tracking-wider hud-accent-text">
+            Télémétrie &amp; Affichage
+          </h2>
+          <span id="viewport-badge" class="text-[11px] font-mono text-slate-300">ÉCRAN COMPLET</span>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2 font-mono text-xs">
+          <div class="rounded-xl bg-black/35 border border-white/10 p-2.5">
+            <div class="text-[10px] text-slate-400">CPU</div>
+            <div id="cpu-metric" class="text-sm font-semibold hud-accent-text mt-0.5">24%</div>
+          </div>
+          <div class="rounded-xl bg-black/35 border border-white/10 p-2.5">
+            <div class="text-[10px] text-slate-400">MÉMOIRE</div>
+            <div id="mem-metric" class="text-sm font-semibold hud-accent-text mt-0.5">4.2 Go</div>
+          </div>
+          <div class="rounded-xl bg-black/35 border border-white/10 p-2.5">
+            <div class="text-[10px] text-slate-400">RÉSOLUTION</div>
+            <div id="res-metric" class="text-xs font-semibold hud-accent-text mt-1 truncate">---x---</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Protocoles Rapides -->
+      <div class="hud-card rounded-2xl p-4 space-y-2.5">
+        <h2 class="font-mono text-xs font-bold uppercase tracking-wider hud-accent-text">
+          Protocoles Rapides
+        </h2>
+        <div class="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            data-protocol="scan_system"
+            class="proto-btn p-2.5 rounded-xl text-left font-mono text-xs hud-accent-pill text-white hover:brightness-125 transition cursor-pointer"
+          >
+            <div class="font-semibold hud-accent-text">Scan système</div>
+            <div class="text-[10px] text-slate-300/80 mt-0.5">Diagnostic complet</div>
+          </button>
+
+          <button
+            type="button"
+            data-protocol="stealth_mode"
+            class="proto-btn p-2.5 rounded-xl text-left font-mono text-xs hud-accent-pill text-white hover:brightness-125 transition cursor-pointer"
+          >
+            <div class="font-semibold hud-accent-text">Mode furtif</div>
+            <div class="text-[10px] text-slate-300/80 mt-0.5">Thème Stealth ambre</div>
+          </button>
+
+          <button
+            type="button"
+            data-protocol="daily_brief"
+            class="proto-btn p-2.5 rounded-xl text-left font-mono text-xs hud-accent-pill text-white hover:brightness-125 transition cursor-pointer"
+          >
+            <div class="font-semibold hud-accent-text">Brief quotidien</div>
+            <div class="text-[10px] text-slate-300/80 mt-0.5">Synthèse du jour</div>
+          </button>
+
+          <button
+            type="button"
+            data-protocol="cover_mode"
+            class="proto-btn p-2.5 rounded-xl text-left font-mono text-xs hud-accent-pill text-white hover:brightness-125 transition cursor-pointer"
+          >
+            <div class="font-semibold hud-accent-text">Mode Cover Z Flip</div>
+            <div class="text-[10px] text-slate-300/80 mt-0.5">Format écran externe</div>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Colonne centrale : Grille de Modules HUD & Connexion Gemini -->
+    <section class="lg:col-span-4 space-y-4">
+      <!-- Grille de Modules HUD Interactifs -->
+      <div class="hud-card rounded-2xl p-4 space-y-3">
+        <div class="flex items-center justify-between border-b border-white/10 pb-2">
+          <h2 class="font-mono text-xs font-bold uppercase tracking-wider hud-accent-text">
+            Modules HUD Actifs
+          </h2>
+          <span id="modules-counter" class="text-[11px] font-mono hud-accent-text">0 MODULE</span>
+        </div>
+
+        <div id="modules-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-2.5 max-h-64 overflow-y-auto hud-scroll pr-0.5"></div>
+
+        <!-- Ajout manuel d'un module -->
+        <div class="pt-2 border-t border-white/10 space-y-2 cover-hide">
+          <div class="flex gap-2">
+            <input
+              id="manual-mod-title"
+              type="text"
+              placeholder="Nouveau module (ex: Météo locale)"
+              class="flex-1 bg-black/45 border border-white/15 focus:outline-none rounded-xl px-3 py-2 text-xs text-white placeholder-slate-400"
+            />
+            <button
+              id="add-mod-btn"
+              type="button"
+              class="p-2.5 px-3 rounded-xl text-xs font-mono font-semibold hud-accent-pill text-white hover:brightness-125 transition cursor-pointer shrink-0"
+            >
+              + Ajouter
+            </button>
+          </div>
+          <input
+            id="manual-mod-content"
+            type="text"
+            placeholder="Contenu ou statut du module..."
+            class="w-full bg-black/45 border border-white/15 focus:outline-none rounded-xl px-3 py-2 text-xs text-white placeholder-slate-400"
+          />
+        </div>
+      </div>
+
+      <!-- Configuration Moteur Gemini & État HUD -->
+      <div class="hud-card rounded-2xl p-4 space-y-3">
+        <div class="flex items-center justify-between border-b border-white/10 pb-2">
+          <h2 class="font-mono text-xs font-bold uppercase tracking-wider hud-accent-text">
+            Moteur Gemini &amp; État
+          </h2>
+          <span id="api-mode-label" class="text-[10px] font-mono text-amber-300">SANS CLÉ API</span>
+        </div>
+
+        <!-- Sélecteur de thème -->
+        <div>
+          <label class="block font-mono text-[11px] text-slate-300 mb-1.5">Thème Visuel</label>
+          <div class="grid grid-cols-3 gap-1.5 font-mono text-[11px]">
+            <button type="button" data-set-theme="cyan" class="theme-choice p-2 rounded-xl border border-cyan-400/40 bg-cyan-500/15 text-cyan-200 cursor-pointer">
+              Cyan
+            </button>
+            <button type="button" data-set-theme="stealth" class="theme-choice p-2 rounded-xl border border-amber-400/40 bg-amber-500/15 text-amber-200 cursor-pointer">
+              Stealth
+            </button>
+            <button type="button" data-set-theme="emerald" class="theme-choice p-2 rounded-xl border border-emerald-400/40 bg-emerald-500/15 text-emerald-200 cursor-pointer">
+              Emerald
+            </button>
+          </div>
+        </div>
+
+        <!-- Modèle Gemini -->
+        <div>
+          <label for="model-select" class="block font-mono text-[11px] text-slate-300 mb-1">
+            Modèle Gemini
+          </label>
+          <select
+            id="model-select"
+            class="w-full bg-black/55 border border-white/15 focus:outline-none rounded-xl px-3 py-2 text-xs font-mono text-white"
+          >
+            <option value="gemini-3.8-flash">gemini-3.8-flash</option>
+            <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite</option>
+            <option value="gemini-4-argon">gemini-4-argon</option>
+            <option value="gemini-4-hydrogen">gemini-4-hydrogen</option>
+          </select>
+        </div>
+
+        <!-- Clé API Gemini -->
+        <div class="space-y-1.5">
+          <label for="api-key-input" class="block font-mono text-[11px] text-slate-300">
+            Clé API Gemini
+          </label>
+          <input
+            id="api-key-input"
+            type="password"
+            placeholder="Collez votre clé API Gemini..."
+            class="w-full bg-black/55 border border-white/15 focus:outline-none rounded-xl px-3 py-2 text-xs font-mono text-white placeholder-slate-500"
+          />
+          <div class="flex items-center justify-between gap-2 pt-0.5">
+            <label class="inline-flex items-center gap-1.5 text-[11px] font-mono text-slate-300 cursor-pointer">
+              <input id="remember-key-check" type="checkbox" class="rounded accent-cyan-400 cursor-pointer" />
+              <span>Mémoriser</span>
+            </label>
+            <div class="flex items-center gap-1.5">
+              <button
+                id="test-conn-btn"
+                type="button"
+                class="p-2 px-2.5 rounded-xl font-mono text-[11px] bg-white/10 hover:bg-white/15 text-slate-100 transition cursor-pointer"
+              >
+                Tester connexion
+              </button>
+              <button
+                id="save-key-btn"
+                type="button"
+                class="p-2 px-2.5 rounded-xl font-mono text-[11px] font-semibold hud-accent-pill text-white hover:brightness-125 transition cursor-pointer"
+              >
+                Enregistrer
+              </button>
+            </div>
+          </div>
+          <p id="api-status-text" class="text-[11px] font-mono text-amber-200/90 leading-snug">
+            Aucune clé API enregistrée : utilisation du moteur studio local de secours.
+          </p>
+        </div>
+
+        <!-- Export JSON & Réinitialisation -->
+        <div class="pt-2 border-t border-white/10 flex items-center justify-between gap-2">
+          <button
+            id="export-state-btn"
+            type="button"
+            class="p-2 px-3 rounded-xl font-mono text-[11px] bg-white/10 hover:bg-white/15 text-slate-100 transition cursor-pointer"
+          >
+            Exporter JSON
+          </button>
+
+          <div id="reset-default-wrap" class="flex items-center gap-1.5">
+            <button
+              id="reset-state-btn"
+              type="button"
+              class="p-2 px-3 rounded-xl font-mono text-[11px] border border-red-400/35 bg-red-500/15 text-red-200 hover:bg-red-500/25 transition cursor-pointer"
+            >
+              Réinitialiser
+            </button>
+            <button
+              id="confirm-reset-btn"
+              type="button"
+              class="hidden p-2 px-2.5 rounded-xl font-mono text-[11px] bg-red-600 text-white hover:bg-red-500 transition cursor-pointer"
+            >
+              Confirmer
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Colonne droite : Journal de Conversation & Commande J.A.R.V.I.S. -->
+    <section class="lg:col-span-4 hud-card rounded-2xl flex flex-col h-[520px] sm:h-[620px] console-box">
+      <div class="px-4 py-3 border-b border-white/10 flex items-center justify-between gap-2">
+        <div>
+          <h2 class="font-mono text-xs sm:text-sm font-bold tracking-wider hud-accent-text uppercase">
+            Console J.A.R.V.I.S.
+          </h2>
+          <p id="console-engine-info" class="text-[11px] font-mono text-slate-400">
+            Moteur : Studio Local (sans clé API)
+          </p>
+        </div>
+        <span id="log-count-badge" class="text-[11px] font-mono hud-accent-pill hud-accent-text px-2.5 py-1 rounded-full shrink-0">
+          1 MSG
+        </span>
+      </div>
+
+      <div id="chat-log" class="flex-1 overflow-y-auto hud-scroll p-3.5 sm:p-4 space-y-3">
+        <div class="flex flex-col items-start">
+          <div class="flex items-center gap-2 text-[11px] font-mono hud-accent-text/90 mb-1">
+            <span class="w-1.5 h-1.5 rounded-full" style="background: var(--hud-accent);"></span>
+            <span>J.A.R.V.I.S.</span>
+            <span class="text-slate-400">• PRÊT</span>
+          </div>
+          <div class="max-w-[92%] rounded-2xl rounded-tl-sm px-3.5 py-2.5 bg-black/45 border hud-accent-border text-sm text-slate-100 leading-relaxed">
+            Bonjour. J'opère ici dans le rôle de J.A.R.V.I.S. Saisissez votre clé API Gemini pour me connecter directement en tant que moteur intelligent, ou testez dès maintenant les protocoles et modules locaux.
+          </div>
+        </div>
+      </div>
+
+      <!-- Bannière de notification non bloquante -->
+      <div id="status-banner" class="hidden mx-3 mb-2 px-3 py-2 rounded-xl text-xs font-mono border border-amber-400/40 bg-amber-950/70 text-amber-200 flex items-center justify-between gap-2">
+        <span id="status-banner-msg" class="leading-snug"></span>
+        <button id="close-banner-btn" type="button" class="text-amber-300 hover:text-white px-1.5 py-0.5 cursor-pointer" aria-label="Fermer">
+          ✕
+        </button>
+      </div>
+
+      <form id="cmd-form" class="p-3 sm:p-3.5 border-t border-white/10 bg-black/35 rounded-b-2xl flex items-center gap-2">
+        <input
+          id="cmd-input"
+          type="text"
+          autocomplete="off"
+          placeholder="Donner un ordre à J.A.R.V.I.S..."
+          class="flex-1 bg-slate-950/85 border border-white/15 focus:outline-none rounded-xl px-3 py-2.5 text-sm text-white placeholder-slate-400"
+        />
+        <button
+          id="send-cmd-btn"
+          type="submit"
+          class="p-2.5 px-3.5 rounded-xl font-mono text-xs font-semibold hud-accent-pill text-white hover:brightness-125 transition cursor-pointer shrink-0"
+        >
+          ENVOYER
+        </button>
+      </form>
+    </section>
+  </main>
+
+  <script>
+    /**
+     * J.A.R.V.I.S. HUD Front-End pour Samsung Galaxy Z Flip 6 & API Gemini
+     * - Gère l'état visuel HUD (thèmes cyan / stealth / emerald, mode Cover Z Flip).
+     * - Communique directement avec l'API Gemini via generateContent (systemInstruction + responseSchema).
+     * - Exécute les actions structurées { reply, speech, actions } retournées par Gemini.
+     * - Fournit un moteur de secours local clair lorsque aucune clé API n'est saisie.
+     */
+
+    const STORAGE_KEYS = {
+      hudState: "jarvis_zflip6_hud_state_v1",
+      apiKey: "jarvis_zflip6_gemini_key_v1",
+      model: "jarvis_zflip6_gemini_model_v1"
+    };
+
+    const DEFAULT_HUD_STATE = {
+      theme: "cyan", // 'cyan' | 'stealth' | 'emerald'
+      compactCover: false,
+      voiceOut: true,
+      modules: [
+        {
+          id: "mod-system",
+          title: "Noyau Tactique",
+          content: "Tous les sous-systèmes sont nominaux. Prêt pour les commandes vocales et textuelles."
+        },
+        {
+          id: "mod-zflip",
+          title: "Affichage Z Flip 6",
+          content: "Bascule rapide disponible entre écran principal et format compact Cover."
+        },
+        {
+          id: "mod-gemini",
+          title: "Moteur Gemini",
+          content: "En attente d'une clé API pour le raisonnement direct via generateContent."
+        }
+      ]
+    };
+
+    // Éléments DOM
+    const engineBadge = document.getElementById("engine-badge");
+    const apiModeLabel = document.getElementById("api-mode-label");
+    const apiStatusText = document.getElementById("api-status-text");
+    const consoleEngineInfo = document.getElementById("console-engine-info");
+
+    const clockDisplay = document.getElementById("clock-display");
+    const dateDisplay = document.getElementById("date-display");
+    const cpuMetric = document.getElementById("cpu-metric");
+    const memMetric = document.getElementById("mem-metric");
+    const resMetric = document.getElementById("res-metric");
+    const viewportBadge = document.getElementById("viewport-badge");
+
+    const compactBtn = document.getElementById("compact-btn");
+    const compactBtnLabel = document.getElementById("compact-btn-label");
+    const voiceOutBtn = document.getElementById("voice-out-btn");
+    const voiceOutLabel = document.getElementById("voice-out-label");
+    const purgeLogBtn = document.getElementById("purge-log-btn");
+
+    const reactorCard = document.getElementById("reactor-card");
+    const reactorCoreGroup = document.getElementById("reactor-core-group");
+    const statePill = document.getElementById("state-pill");
+    const reactorCaption = document.getElementById("reactor-caption");
+
+    const micBtn = document.getElementById("mic-btn");
+    const micBtnLabel = document.getElementById("mic-btn-label");
+    const micHint = document.getElementById("mic-hint");
+
+    const modulesGrid = document.getElementById("modules-grid");
+    const modulesCounter = document.getElementById("modules-counter");
+    const manualModTitle = document.getElementById("manual-mod-title");
+    const manualModContent = document.getElementById("manual-mod-content");
+    const addModBtn = document.getElementById("add-mod-btn");
+
+    const modelSelect = document.getElementById("model-select");
+    const apiKeyInput = document.getElementById("api-key-input");
+    const rememberKeyCheck = document.getElementById("remember-key-check");
+    const testConnBtn = document.getElementById("test-conn-btn");
+    const saveKeyBtn = document.getElementById("save-key-btn");
+    const exportStateBtn = document.getElementById("export-state-btn");
+    const resetStateBtn = document.getElementById("reset-state-btn");
+    const confirmResetBtn = document.getElementById("confirm-reset-btn");
+
+    const chatLog = document.getElementById("chat-log");
+    const logCountBadge = document.getElementById("log-count-badge");
+    const cmdForm = document.getElementById("cmd-form");
+    const cmdInput = document.getElementById("cmd-input");
+    const sendCmdBtn = document.getElementById("send-cmd-btn");
+
+    const statusBanner = document.getElementById("status-banner");
+    const statusBannerMsg = document.getElementById("status-banner-msg");
+    const closeBannerBtn = document.getElementById("close-banner-btn");
+
+    // État runtime
+    let hudState = loadHudState();
+    let apiKey = localStorage.getItem(STORAGE_KEYS.apiKey) || "";
+    let rememberKey = Boolean(localStorage.getItem(STORAGE_KEYS.apiKey));
+    let selectedModel = localStorage.getItem(STORAGE_KEYS.model) || "gemini-3.8-flash";
+    let aiMode = "idle"; // idle | listening | thinking | speaking
+    let isProcessing = false;
+    let isRecognizing = false;
+    let speechRecognizer = null;
+    let messageTotal = 1;
+    let resetArmed = false;
+
+    const geminiTurnHistory = [];
+
+    function cloneDefaults() {
+      return JSON.parse(JSON.stringify(DEFAULT_HUD_STATE));
+    }
+
+    function loadHudState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEYS.hudState);
+        if (!raw) return cloneDefaults();
+        const parsed = JSON.parse(raw);
+        return {
+          theme: ["cyan", "stealth", "emerald"].includes(parsed.theme) ? parsed.theme : "cyan",
+          compactCover: Boolean(parsed.compactCover),
+          voiceOut: parsed.voiceOut !== undefined ? Boolean(parsed.voiceOut) : true,
+          modules: Array.isArray(parsed.modules) ? parsed.modules : cloneDefaults().modules
+        };
+      } catch (_) {
+        return cloneDefaults();
+      }
+    }
+
+    function saveHudState() {
+      try {
+        localStorage.setItem(STORAGE_KEYS.hudState, JSON.stringify(hudState));
+      } catch (_) {
+        showBanner("Impossible d'enregistrer l'état localement.");
+      }
+    }
+
+    function showBanner(message) {
+      statusBannerMsg.textContent = message;
+      statusBanner.classList.remove("hidden");
+    }
+
+    function hideBanner() {
+      statusBanner.classList.add("hidden");
+    }
+
+    closeBannerBtn.addEventListener("click", hideBanner);
+
+    function escapeHtml(value) {
+      return String(value)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function setAiMode(nextMode, detailText = "") {
+      aiMode = nextMode;
+      reactorCard.classList.remove("mode-idle", "mode-listening", "mode-thinking", "mode-speaking");
+      reactorCard.classList.add(`mode-${nextMode}`);
+      reactorCoreGroup.classList.remove("core-idle", "core-active");
+
+      if (nextMode === "idle") {
+        reactorCoreGroup.classList.add("core-idle");
+        statePill.textContent = "VEILLE";
+        reactorCaption.textContent = detailText || (apiKey
+          ? `Connecté à ${selectedModel} en rôle J.A.R.V.I.S.`
+          : "Mode Studio Local actif — aucune clé API configurée.");
+      } else if (nextMode === "listening") {
+        reactorCoreGroup.classList.add("core-active");
+        statePill.textContent = "ÉCOUTE";
+        reactorCaption.textContent = detailText || "Écoute vocale fr-FR en cours...";
+      } else if (nextMode === "thinking") {
+        reactorCoreGroup.classList.add("core-active");
+        statePill.textContent = "ANALYSE";
+        reactorCaption.textContent = detailText || `Interrogation de ${apiKey ? selectedModel : "la logique locale"}...`;
+      } else if (nextMode === "speaking") {
+        reactorCoreGroup.classList.add("core-active");
+        statePill.textContent = "SYNTHÈSE";
+        reactorCaption.textContent = detailText || "Lecture vocale fr-FR en cours...";
+      }
+    }
+
+    function syncEngineStatus() {
+      if (apiKey) {
+        engineBadge.textContent = `GEMINI • ${selectedModel.toUpperCase()}`;
+        engineBadge.className = "text-[10px] font-mono px-2 py-0.5 rounded-full hud-accent-pill hud-accent-text";
+        apiModeLabel.textContent = "API GEMINI ACTIVE";
+        apiModeLabel.className = "text-[10px] font-mono hud-accent-text";
+        apiStatusText.className = "text-[11px] font-mono hud-accent-text leading-snug";
+        apiStatusText.textContent = `Moteur Gemini connecté (${selectedModel}) • Clé ${rememberKey ? "mémorisée" : "en mémoire session"}.`;
+        consoleEngineInfo.textContent = `Moteur : Gemini (${selectedModel}) • Rôle J.A.R.V.I.S.`;
+      } else {
+        engineBadge.textContent = "STUDIO LOCAL";
+        engineBadge.className = "text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-200 border border-amber-400/40";
+        apiModeLabel.textContent = "SANS CLÉ API";
+        apiModeLabel.className = "text-[10px] font-mono text-amber-300";
+        apiStatusText.className = "text-[11px] font-mono text-amber-200/90 leading-snug";
+        apiStatusText.textContent = "Aucune clé API saisie : mode studio local actif (réponses et actions locales).";
+        consoleEngineInfo.textContent = "Moteur : Studio Local (sans clé API)";
+      }
+      if (aiMode === "idle") setAiMode("idle");
+    }
+
+    function applyHudVisuals() {
+      document.body.setAttribute("data-theme", hudState.theme);
+      document.body.classList.toggle("compact-cover", Boolean(hudState.compactCover));
+
+      compactBtnLabel.textContent = hudState.compactCover ? "VUE COMPLÈTE" : "COVER Z FLIP";
+      viewportBadge.textContent = hudState.compactCover ? "FORMAT COVER" : "ÉCRAN COMPLET";
+
+      voiceOutLabel.textContent = hudState.voiceOut ? "VOIX : ON" : "VOIX : OFF";
+
+      modelSelect.value = selectedModel;
+      apiKeyInput.value = apiKey;
+      rememberKeyCheck.checked = rememberKey;
+
+      updateScreenTelemetry();
+      syncEngineStatus();
+    }
+
+    function updateScreenTelemetry() {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      resMetric.textContent = `${w}x${h}`;
+    }
+
+    function renderModules() {
+      modulesGrid.innerHTML = "";
+      modulesCounter.textContent = `${hudState.modules.length} MODULE${hudState.modules.length > 1 ? "S" : ""}`;
+
+      if (!hudState.modules.length) {
+        modulesGrid.innerHTML = `<div class="text-xs font-mono text-slate-400 py-3 text-center">Aucun module HUD actif. Ajoutez-en un ci-dessous ou demandez à J.A.R.V.I.S.</div>`;
+        return;
+      }
+
+      hudState.modules.forEach((mod) => {
+        const card = document.createElement("div");
+        card.className = "rounded-xl bg-black/40 border border-white/10 p-3 flex items-start justify-between gap-2";
+        card.innerHTML = `
+          <div class="min-w-0">
+            <div class="text-xs font-mono font-semibold hud-accent-text truncate">${escapeHtml(mod.title)}</div>
+            <p class="text-xs text-slate-200/85 mt-1 leading-snug break-words">${escapeHtml(mod.content)}</p>
+          </div>
+          <button
+            type="button"
+            data-remove-mod="${escapeHtml(mod.id)}"
+            class="p-1.5 px-2 rounded-lg text-[11px] font-mono bg-white/5 hover:bg-red-500/20 text-slate-300 hover:text-red-200 transition cursor-pointer shrink-0"
+            title="Retirer le module"
+          >
+            ✕
+          </button>
+        `;
+        card.querySelector("[data-remove-mod]").addEventListener("click", () => {
+          removeModuleById(mod.id);
+        });
+        modulesGrid.appendChild(card);
+      });
+    }
+
+    function upsertModule(id, title, content) {
+      const cleanTitle = String(title || "Module HUD").trim();
+      const cleanContent = String(content || "Module synchronisé.").trim();
+      const targetId = String(id || cleanTitle.toLowerCase().replace(/[^a-z0-9]+/g, "-")).replace(/^-|-$/g, "") || `mod-${Date.now()}`;
+
+      const existing = hudState.modules.find((m) => m.id === targetId || m.title.toLowerCase() === cleanTitle.toLowerCase());
+      if (existing) {
+        existing.title = cleanTitle;
+        existing.content = cleanContent;
+      } else {
+        hudState.modules.unshift({
+          id: targetId,
+          title: cleanTitle,
+          content: cleanContent
+        });
+      }
+      saveHudState();
+      renderModules();
+    }
+
+    function removeModuleById(idOrTitle) {
+      const key = String(idOrTitle || "").trim().toLowerCase();
+      hudState.modules = hudState.modules.filter(
+        (m) => m.id.toLowerCase() !== key && m.title.toLowerCase() !== key
+      );
+      saveHudState();
+      renderModules();
+    }
+
+    function appendLogMessage(sender, text, actionTags = []) {
+      messageTotal += 1;
+      logCountBadge.textContent = `${messageTotal} MSG`;
+
+      const row = document.createElement("div");
+      const isJarvis = sender === "J.A.R.V.I.S.";
+      row.className = `flex flex-col ${isJarvis ? "items-start" : "items-end"}`;
+
+      const nowTime = new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+      const header = document.createElement("div");
+      header.className = `flex items-center gap-1.5 text-[11px] font-mono mb-1 ${isJarvis ? "hud-accent-text/90" : "text-sky-200/80"}`;
+      header.innerHTML = isJarvis
+        ? `<span class="w-1.5 h-1.5 rounded-full" style="background: var(--hud-accent);"></span><span>J.A.R.V.I.S.</span><span class="text-slate-400">• ${nowTime}</span>`
+        : `<span>VOUS</span><span class="text-slate-400">• ${nowTime}</span><span class="w-1.5 h-1.5 rounded-full bg-sky-300"></span>`;
+
+      const bubble = document.createElement("div");
+      bubble.className = isJarvis
+        ? "max-w-[92%] rounded-2xl rounded-tl-sm px-3.5 py-2.5 bg-black/45 border hud-accent-border text-sm text-slate-100 leading-relaxed whitespace-pre-line"
+        : "max-w-[88%] rounded-2xl rounded-tr-sm px-3.5 py-2.5 bg-sky-500/20 border border-sky-300/40 text-sm text-white leading-relaxed whitespace-pre-line";
+      bubble.textContent = text;
+
+      row.appendChild(header);
+      row.appendChild(bubble);
+
+      if (actionTags.length) {
+        const tagBar = document.createElement("div");
+        tagBar.className = "mt-1.5 flex flex-wrap gap-1";
+        actionTags.forEach((tag) => {
+          const chip = document.createElement("span");
+          chip.className = "text-[10px] font-mono px-2 py-0.5 rounded-full hud-accent-pill hud-accent-text";
+          chip.textContent = tag;
+          tagBar.appendChild(chip);
+        });
+        row.appendChild(tagBar);
+      }
+
+      chatLog.appendChild(row);
+      chatLog.scrollTop = chatLog.scrollHeight;
+    }
+
+    /**
+     * Exécute un tableau d'actions UI structurées provenant de Gemini ou des protocoles.
+     */
+    function executeActions(actions = []) {
+      const appliedLabels = [];
+      if (!Array.isArray(actions)) return appliedLabels;
+
+      actions.forEach((act) => {
+        if (!act || !act.type) return;
+        const type = String(act.type);
+
+        if (type === "set_theme") {
+          const nextTheme = String(act.value || "").toLowerCase();
+          if (["cyan", "stealth", "emerald"].includes(nextTheme)) {
+            hudState.theme = nextTheme;
+            saveHudState();
+            applyHudVisuals();
+            appliedLabels.push(`Thème : ${nextTheme}`);
+          }
+        } else if (type === "upsert_module") {
+          upsertModule(act.id, act.title || "Module", act.content || "Actif");
+          appliedLabels.push(`Module : ${act.title || act.id}`);
+        } else if (type === "remove_module") {
+          removeModuleById(act.id || act.title || "");
+          appliedLabels.push(`Retrait : ${act.id || act.title}`);
+        } else if (type === "set_compact") {
+          const compactBool = act.compact === true || String(act.value).toLowerCase() === "true";
+          hudState.compactCover = compactBool;
+          saveHudState();
+          applyHudVisuals();
+          appliedLabels.push(compactBool ? "Cover Z Flip : ON" : "Cover Z Flip : OFF");
+        } else if (type === "trigger_protocol") {
+          const protoName = String(act.name || "");
+          const res = runProtocolLogic(protoName, { silentLog: true });
+          appliedLabels.push(`Protocole : ${res.label}`);
+        }
+      });
+
+      return appliedLabels;
+    }
+
+    /**
+     * Logique des protocoles rapides (Scan système, Mode furtif, Brief quotidien, Mode Cover Z Flip).
+     */
+    function runProtocolLogic(protocolKey, options = {}) {
+      const nowStr = new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+
+      if (protocolKey === "scan_system") {
+        upsertModule(
+          "mod-diagnostic",
+          "Diagnostic Système",
+          `Scan effectué à ${nowStr} • Noyau 99.1% • Mémoire stable • 0 anomalie.`
+        );
+        return {
+          label: "Scan système",
+          reply: `Scan système terminé à ${nowStr}. Tous les capteurs, la mémoire et l'interface HUD sont nominaux.`
+        };
+      }
+
+      if (protocolKey === "stealth_mode") {
+        hudState.theme = "stealth";
+        saveHudState();
+        applyHudVisuals();
+        return {
+          label: "Mode furtif",
+          reply: "Mode furtif activé : palette Stealth ambre appliquée et contrastes calibrés pour la discrétion."
+        };
+      }
+
+      if (protocolKey === "daily_brief") {
+        const modCount = hudState.modules.length;
+        const engineDesc = apiKey ? `moteur Gemini (${selectedModel})` : "studio local";
+        upsertModule(
+          "mod-brief",
+          "Brief Quotidien",
+          `${nowStr} • ${modCount} module(s) actif(s) • Moteur : ${engineDesc}.`
+        );
+        return {
+          label: "Brief quotidien",
+          reply: `Brief du ${new Date().toLocaleDateString("fr-FR")} : ${modCount} modules actifs sur l'HUD, format ${hudState.compactCover ? "Cover Z Flip" : "écran complet"}, connecté via ${engineDesc}.`
+        };
+      }
+
+      if (protocolKey === "cover_mode") {
+        hudState.compactCover = !hudState.compactCover;
+        saveHudState();
+        applyHudVisuals();
+        return {
+          label: "Mode Cover Z Flip",
+          reply: hudState.compactCover
+            ? "Format compact Cover Z Flip activé pour l'écran externe."
+            : "Affichage étendu restauré pour l'écran principal."
+        };
+      }
+
+      return {
+        label: protocolKey || "Protocole",
+        reply: `Protocole « ${protocolKey} » exécuté.`
+      };
+    }
+
+    /**
+     * Réponse locale lorsque aucune clé API Gemini n'est renseignée.
+     */
+    function buildLocalFallbackResponse(userText) {
+      const lower = userText.toLowerCase();
+
+      if (lower.includes("furtif") || lower.includes("stealth") || lower.includes("ambre")) {
+        return {
+          reply: "Mode furtif activé. J'ai basculé l'interface sur la palette Stealth.",
+          speech: true,
+          actions: [{ type: "set_theme", value: "stealth" }]
+        };
+      }
+      if (lower.includes("émeraude") || lower.includes("emerald") || lower.includes("vert")) {
+        return {
+          reply: "Thème Émeraude appliqué à l'interface HUD.",
+          speech: true,
+          actions: [{ type: "set_theme", value: "emerald" }]
+        };
+      }
+      if (lower.includes("cyan") || lower.includes("bleu") || lower.includes("standard")) {
+        return {
+          reply: "Thème Cyan standard restauré.",
+          speech: true,
+          actions: [{ type: "set_theme", value: "cyan" }]
+        };
+      }
+      if (lower.includes("cover") || lower.includes("z flip") || lower.includes("compact")) {
+        const nextCompact = !hudState.compactCover;
+        return {
+          reply: nextCompact
+            ? "Affichage basculé en format compact Cover pour le Z Flip 6."
+            : "Affichage étendu activé.",
+          speech: true,
+          actions: [{ type: "set_compact", compact: nextCompact }]
+        };
+      }
+      if (lower.includes("scan") || lower.includes("diagnostic")) {
+        return {
+          reply: "Scan système lancé : tous les modules HUD et la télémétrie sont opérationnels.",
+          speech: true,
+          actions: [{ type: "trigger_protocol", name: "scan_system" }]
+        };
+      }
+      if (lower.includes("brief") || lower.includes("résumé") || lower.includes("jour")) {
+        return {
+          reply: "Voici votre brief quotidien mis à jour dans le module dédié.",
+          speech: true,
+          actions: [{ type: "trigger_protocol", name: "daily_brief" }]
+        };
+      }
+      if (lower.includes("module") || lower.includes("widget") || lower.includes("ajoute") || lower.includes("crée")) {
+        const titleMatch = userText.match(/(?:module|widget)\s+([a-zàâäéèêëîïôöùûüç0-9\s_-]{2,28})/i);
+        const modTitle = titleMatch ? titleMatch[1].trim() : "Note Tactique";
+        return {
+          reply: `Module « ${modTitle} » ajouté à votre grille HUD en mode studio local.`,
+          speech: true,
+          actions: [
+            {
+              type: "upsert_module",
+              id: `local-${Date.now()}`,
+              title: modTitle,
+              content: `Créé via commande : ${userText}`
+            }
+          ]
+        };
+      }
+
+      return {
+        reply: `Commande reçue en mode Studio Local : « ${userText} ». Ajoutez votre clé API Gemini dans le panneau « Moteur Gemini & État » pour activer mes réponses intelligentes complètes.`,
+        speech: true,
+        actions: []
+      };
+    }
+
+    /**
+     * Appel direct à l'API Gemini (generateContent) avec systemInstruction et responseSchema structuré.
+     */
+    async function callGeminiEngine(userMessage) {
+      if (!apiKey) {
+        return buildLocalFallbackResponse(userMessage);
+      }
+
+      const systemInstruction = `
+Tu es J.A.R.V.I.S., l'assistant IA intelligent intégré à l'interface HUD d'un Samsung Galaxy Z Flip 6.
+Réponds toujours en français avec précision, calme, courtoisie et efficacité.
+Analyse la requête de l'utilisateur ainsi que l'état actuel de l'HUD fourni dans le contexte.
+Retourne UNIQUEMENT un objet JSON valide conforme au schéma demandé contenant :
+- "reply" : ta réponse textuelle en français pour l'utilisateur.
+- "speech" : booléen indiquant si la réponse doit être lue à voix haute.
+- "actions" : liste optionnelle d'actions UI pour modifier l'interface :
+  * { "type": "set_theme", "value": "cyan" | "stealth" | "emerald" }
+  * { "type": "upsert_module", "id": "...", "title": "...", "content": "..." }
+  * { "type": "remove_module", "id": "..." }
+  * { "type": "trigger_protocol", "name": "scan_system" | "stealth_mode" | "daily_brief" | "cover_mode" }
+  * { "type": "set_compact", "compact": true | false }
+`.trim();
+
+      const contextPayload = JSON.stringify({
+        message: userMessage,
+        hudState: {
+          theme: hudState.theme,
+          compactCover: hudState.compactCover,
+          modules: hudState.modules
+        }
+      });
+
+      const contents = [
+        ...geminiTurnHistory,
+        {
+          role: "user",
+          parts: [{ text: contextPayload }]
+        }
+      ];
+
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(selectedModel)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+      const requestBody = {
+        systemInstruction: {
+          parts: [{ text: systemInstruction }]
+        },
+        contents,
+        generationConfig: {
+          temperature: 0.55,
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: "OBJECT",
+            properties: {
+              reply: { type: "STRING" },
+              speech: { type: "BOOLEAN" },
+              actions: {
+                type: "ARRAY",
+                items: {
+                  type: "OBJECT",
+                  properties: {
+                    type: { type: "STRING" },
+                    value: { type: "STRING" },
+                    id: { type: "STRING" },
+                    title: { type: "STRING" },
+                    content: { type: "STRING" },
+                    name: { type: "STRING" },
+                    compact: { type: "BOOLEAN" }
+                  },
+                  required: ["type"]
+                }
+              }
+            },
+            required: ["reply", "speech", "actions"]
+          }
+        }
+      };
+
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(requestBody)
+      });
+
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data?.error?.message || `Erreur HTTP ${response.status}`);
+      }
+
+      const rawJson = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+      const parsed = JSON.parse(rawJson);
+
+      geminiTurnHistory.push({ role: "user", parts: [{ text: userMessage }] });
+      geminiTurnHistory.push({ role: "model", parts: [{ text: parsed.reply || "" }] });
+      if (geminiTurnHistory.length > 12) {
+        geminiTurnHistory.splice(0, geminiTurnHistory.length - 12);
+      }
+
+      return {
+        reply: String(parsed.reply || "Commande traitée."),
+        speech: parsed.speech !== undefined ? Boolean(parsed.speech) : true,
+        actions: Array.isArray(parsed.actions) ? parsed.actions : []
+      };
+    }
+
+    function speakFrenchText(text) {
+      if (!hudState.voiceOut || !("speechSynthesis" in window)) {
+        if (!isProcessing) setAiMode("idle");
+        return;
+      }
+
+      try {
+        window.speechSynthesis.cancel();
+        const cleanText = String(text || "").trim();
+        if (!cleanText) {
+          if (!isProcessing) setAiMode("idle");
+          return;
+        }
+
+        const utterance = new SpeechSynthesisUtterance(cleanText);
+        utterance.lang = "fr-FR";
+        utterance.rate = 1.02;
+        const voices = window.speechSynthesis.getVoices();
+        const frenchVoice = voices.find((v) => v.lang && v.lang.toLowerCase().startsWith("fr"));
+        if (frenchVoice) utterance.voice = frenchVoice;
+
+        utterance.onstart = () => setAiMode("speaking");
+        utterance.onend = () => { if (!isProcessing) setAiMode("idle"); };
+        utterance.onerror = () => { if (!isProcessing) setAiMode("idle"); };
+
+        setAiMode("speaking");
+        window.speechSynthesis.speak(utterance);
+      } catch (_) {
+        if (!isProcessing) setAiMode("idle");
+      }
+    }
+
+    async function submitUserCommand(rawText) {
+      const text = String(rawText || "").trim();
+      if (!text || isProcessing) return;
+
+      hideBanner();
+      isProcessing = true;
+      cmdInput.value = "";
+      cmdInput.disabled = true;
+      sendCmdBtn.disabled = true;
+
+      if ("speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+
+      appendLogMessage("USER", text);
+      setAiMode("thinking");
+
+      try {
+        const result = await callGeminiEngine(text);
+        const applied = executeActions(result.actions);
+        appendLogMessage("J.A.R.V.I.S.", result.reply, applied);
+
+        isProcessing = false;
+        cmdInput.disabled = false;
+        sendCmdBtn.disabled = false;
+        cmdInput.focus();
+
+        if (hudState.voiceOut && result.speech) {
+          speakFrenchText(result.reply);
+        } else {
+          setAiMode("idle");
+        }
+      } catch (err) {
+        isProcessing = false;
+        cmdInput.disabled = false;
+        sendCmdBtn.disabled = false;
+        setAiMode("idle");
+        showBanner(`Erreur Gemini : ${err.message}. Repli sur le studio local.`);
+        const fallback = buildLocalFallbackResponse(text);
+        const applied = executeActions(fallback.actions);
+        appendLogMessage("J.A.R.V.I.S.", fallback.reply, applied);
+      }
+    }
+
+    // Reconnaissance vocale fr-FR
+    function initVoiceInput() {
+      const SpeechRecognitionCtor = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRecognitionCtor) {
+        micHint.textContent = "Micro indisponible sur ce navigateur — utilisez la saisie texte.";
+        micBtn.addEventListener("click", () => {
+          showBanner("La reconnaissance vocale n'est pas disponible dans cet environnement.");
+          cmdInput.focus();
+        });
+        return;
+      }
+
+      speechRecognizer = new SpeechRecognitionCtor();
+      speechRecognizer.lang = "fr-FR";
+      speechRecognizer.interimResults = false;
+      speechRecognizer.maxAlternatives = 1;
+
+      speechRecognizer.onstart = () => {
+        isRecognizing = true;
+        micBtnLabel.textContent = "ÉCOUTE... (APPUYER = STOP)";
+        setAiMode("listening");
+      };
+
+      speechRecognizer.onresult = (event) => {
+        const transcript = event.results?.[0]?.[0]?.transcript || "";
+        if (transcript.trim()) {
+          submitUserCommand(transcript.trim());
+        } else {
+          setAiMode("idle");
+        }
+      };
+
+      speechRecognizer.onerror = (event) => {
+        isRecognizing = false;
+        micBtnLabel.textContent = "MICROPHONE FR-FR";
+        if (aiMode === "listening") setAiMode("idle");
+        if (event.error !== "aborted") {
+          showBanner(`Micro interrompu (${event.error}). Vérifiez l'autorisation microphone.`);
+        }
+      };
+
+      speechRecognizer.onend = () => {
+        isRecognizing = false;
+        micBtnLabel.textContent = "MICROPHONE FR-FR";
+        if (aiMode === "listening") setAiMode("idle");
+      };
+
+      micBtn.addEventListener("click", () => {
+        if (isProcessing) return;
+        hideBanner();
+        if (isRecognizing) {
+          speechRecognizer.stop();
+        } else {
+          try {
+            if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+            speechRecognizer.start();
+          } catch (_) {
+            setAiMode("idle");
+            showBanner("Impossible d'activer le microphone.");
+          }
+        }
+      });
+    }
+
+    // Horloge & télémétrie périodique
+    function refreshClockAndMetrics() {
+      const now = new Date();
+      clockDisplay.textContent = now.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      dateDisplay.textContent = now.toLocaleDateString("fr-FR", { weekday: "short", day: "2-digit", month: "short" }).toUpperCase();
+
+      const cpu = Math.min(92, Math.max(10, (aiMode === "thinking" ? 62 : 22) + Math.floor(Math.random() * 7 - 3)));
+      cpuMetric.textContent = `${cpu}%`;
+
+      const mem = (4.0 + Math.random() * 0.9).toFixed(1);
+      memMetric.textContent = `${mem} Go`;
+
+      updateScreenTelemetry();
+    }
+
+    // Événements UI
+    cmdForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      submitUserCommand(cmdInput.value);
+    });
+
+    document.querySelectorAll(".proto-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.getAttribute("data-protocol");
+        const outcome = runProtocolLogic(key);
+        appendLogMessage("J.A.R.V.I.S.", outcome.reply, [`Protocole : ${outcome.label}`]);
+        if (hudState.voiceOut) speakFrenchText(outcome.reply);
+      });
+    });
+
+    document.querySelectorAll(".theme-choice").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        hudState.theme = btn.getAttribute("data-set-theme") || "cyan";
+        saveHudState();
+        applyHudVisuals();
+      });
+    });
+
+    compactBtn.addEventListener("click", () => {
+      hudState.compactCover = !hudState.compactCover;
+      saveHudState();
+      applyHudVisuals();
+    });
+
+    voiceOutBtn.addEventListener("click", () => {
+      hudState.voiceOut = !hudState.voiceOut;
+      saveHudState();
+      applyHudVisuals();
+      if (!hudState.voiceOut && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+        if (aiMode === "speaking") setAiMode("idle");
+      }
+    });
+
+    addModBtn.addEventListener("click", () => {
+      const title = manualModTitle.value.trim();
+      const content = manualModContent.value.trim() || "Module actif sur l'HUD.";
+      if (!title) {
+        showBanner("Indiquez un titre avant d'ajouter un module.");
+        return;
+      }
+      upsertModule(`mod-${Date.now()}`, title, content);
+      manualModTitle.value = "";
+      manualModContent.value = "";
+    });
+
+    modelSelect.addEventListener("change", () => {
+      selectedModel = modelSelect.value;
+      localStorage.setItem(STORAGE_KEYS.model, selectedModel);
+      syncEngineStatus();
+    });
+
+    function commitApiKeySettings() {
+      apiKey = apiKeyInput.value.trim();
+      rememberKey = rememberKeyCheck.checked;
+      if (apiKey && rememberKey) {
+        localStorage.setItem(STORAGE_KEYS.apiKey, apiKey);
+      } else {
+        localStorage.removeItem(STORAGE_KEYS.apiKey);
+      }
+      syncEngineStatus();
+    }
+
+    saveKeyBtn.addEventListener("click", () => {
+      commitApiKeySettings();
+      showBanner(apiKey
+        ? `Clé API appliquée pour ${selectedModel}.`
+        : "Clé API effacée : retour en mode Studio Local.");
+    });
+
+    rememberKeyCheck.addEventListener("change", commitApiKeySettings);
+
+    testConnBtn.addEventListener("click", async () => {
+      const candidateKey = apiKeyInput.value.trim();
+      const candidateModel = modelSelect.value;
+      if (!candidateKey) {
+        showBanner("Entrez d'abord une clé API Gemini pour tester la connexion.");
+        return;
+      }
+
+      setAiMode("thinking", `Test de liaison ${candidateModel}...`);
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(candidateModel)}:generateContent?key=${encodeURIComponent(candidateKey)}`;
+
+      try {
+        const res = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ role: "user", parts: [{ text: "Réponds simplement : Connexion J.A.R.V.I.S. OK" }] }],
+            generationConfig: { maxOutputTokens: 25, temperature: 0.2 }
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data?.error?.message || `HTTP ${res.status}`);
+        }
+        apiKey = candidateKey;
+        selectedModel = candidateModel;
+        localStorage.setItem(STORAGE_KEYS.model, selectedModel);
+        if (rememberKeyCheck.checked) {
+          localStorage.setItem(STORAGE_KEYS.apiKey, apiKey);
+          rememberKey = true;
+        }
+        syncEngineStatus();
+        setAiMode("idle");
+        const replyMsg = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "Connexion Gemini opérationnelle.";
+        appendLogMessage("J.A.R.V.I.S.", replyMsg, [`Test OK • ${candidateModel}`]);
+      } catch (err) {
+        setAiMode("idle");
+        showBanner(`Échec du test de connexion : ${err.message}`);
+      }
+    });
+
+    exportStateBtn.addEventListener("click", () => {
+      const payload = {
+        exportedAt: new Date().toISOString(),
+        deviceTarget: "Samsung Galaxy Z Flip 6",
+        model: selectedModel,
+        hudState
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "jarvis-zflip6-state.json";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showBanner("État HUD exporté au format JSON.");
+    });
+
+    resetStateBtn.addEventListener("click", () => {
+      resetArmed = !resetArmed;
+      confirmResetBtn.classList.toggle("hidden", !resetArmed);
+    });
+
+    confirmResetBtn.addEventListener("click", () => {
+      hudState = cloneDefaults();
+      saveHudState();
+      resetArmed = false;
+      confirmResetBtn.classList.add("hidden");
+      applyHudVisuals();
+      renderModules();
+      appendLogMessage("J.A.R.V.I.S.", "Configuration HUD réinitialisée aux paramètres par défaut.", ["Réinitialisation"]);
+    });
+
+    purgeLogBtn.addEventListener("click", () => {
+      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+      chatLog.innerHTML = "";
+      messageTotal = 0;
+      logCountBadge.textContent = "0 MSG";
+      appendLogMessage("J.A.R.V.I.S.", "Journal purgé. Vos modules et réglages sont conservés.");
+      setAiMode("idle");
+    });
+
+    window.addEventListener("resize", () => {
+      updateScreenTelemetry();
+    });
+
+    window.addEventListener("load", () => {
+      // Détection automatique du format Cover compact si l'écran est très étroit au chargement
+      if (!localStorage.getItem(STORAGE_KEYS.hudState) && window.innerWidth <= 400) {
+        hudState.compactCover = true;
+      }
+      applyHudVisuals();
+      renderModules();
+      refreshClockAndMetrics();
+      setInterval(refreshClockAndMetrics, 2000);
+      initVoiceInput();
+      if ("speechSynthesis" in window) window.speechSynthesis.getVoices();
+    });
+  </script>
+</body>
+</html>
