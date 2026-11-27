@@ -1,12 +1,5 @@
 {
-  "name": "jarvis-hud-android",
-  "version": "1.0.0",
-  "scripts": {
-    "build:android": "npx cap sync android && cd android && ./gradlew assembleDebug"
-  },
-  "devDependencies": {
-    "@capacitor/android": "^6.0.0",
-    "@capacitor/cli": "^6.0.0",
-    "@capacitor/core": "^6.0.0"
-  }
+  "appId": "com.jarvis.hud.gemini",
+  "appName": "J.A.R.V.I.S. HUD",
+  "webDir": "www"
 }
